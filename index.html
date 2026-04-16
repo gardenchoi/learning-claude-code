@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🍅 Pomodoro Timer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Press Start 2P',monospace;background:#2c2c2c;display:flex;justify-content:center;align-items:center;min-height:100vh}
+
+/* Mac Window */
+.mac-window{width:720px;max-width:98vw;background:#e8e8e8;border:2px solid #000;border-radius:10px 10px 0 0;box-shadow:6px 6px 0 rgba(0,0,0,0.4);overflow:hidden}
+.title-bar{background:linear-gradient(180deg,#ddd,#aaa);border-bottom:2px solid #000;padding:3px 10px;display:flex;align-items:center;gap:6px;height:26px;user-select:none}
+.tb{width:12px;height:12px;border-radius:50%;border:1px solid #333}
+.tb-r{background:#ff5f57}.tb-y{background:#ffbd2e}.tb-g{background:#28c840}
+.title-text{flex:1;text-align:center;font-size:9px;color:#000}
+.stripes{flex:0 0 50px;height:10px;background:repeating-linear-gradient(0deg,transparent,transparent 1px,#999 1px,#999 2px,transparent 2px,transparent 3px)}
+
+/* Scene */
+.scene-wrap{position:relative;width:100%;height:500px;overflow:hidden}
+.scene-bg{position:absolute;inset:0;background-size:cover;background-position:center;transition:opacity 1.2s ease}
+.scene-bg.hidden{opacity:0}
+.bg-office{background-image:url('office.png')}
+.bg-playground{background-image:url('playground.png')}
+/* Warm vignette overlay */
+.scene-bg::after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,0.3) 100%);pointer-events:none}
+
+/* UI Overlay */
+.ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;pointer-events:none;z-index:5}
+.ui>*{pointer-events:auto}
+
+/* Timer */
+.timer-area{margin-top:16px;text-align:center}
+.mode-label{font-size:11px;color:#fff;text-shadow:2px 2px 0 #000,0 0 8px rgba(0,0,0,0.8);letter-spacing:2px;margin-bottom:6px}
+.timer-box{background:rgba(0,0,0,0.7);border:2px solid rgba(255,255,255,0.3);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);padding:10px 28px;border-radius:6px;display:inline-block}
+.timer-display{font-size:48px;color:#0f0;text-shadow:0 0 12px #0f0,0 0 4px #0f0;letter-spacing:4px;font-variant-numeric:tabular-nums}
+.break-mode .timer-display{color:#4af;text-shadow:0 0 12px #4af,0 0 4px #4af}
+.cycle-count{font-size:8px;color:rgba(255,255,255,0.7);margin-top:6px;text-shadow:1px 1px 0 #000}
+
+/* Progress */
+.progress-wrap{position:absolute;bottom:38px;left:50%;transform:translateX(-50%);width:65%;max-width:360px;height:8px;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.2);border-radius:4px;overflow:hidden;z-index:6}
+.progress-fill{height:100%;width:0%;background:linear-gradient(90deg,#0a0,#0f0);box-shadow:0 0 8px #0f0;transition:width 0.5s linear;border-radius:3px}
+.break-mode .progress-fill{background:linear-gradient(90deg,#28a,#4af);box-shadow:0 0 8px #4af}
+
+/* Controls */
+.controls{margin-top:auto;margin-bottom:40px;display:flex;gap:10px}
+.mac-btn{font-family:'Press Start 2P',monospace;font-size:9px;padding:8px 16px;background:rgba(0,0,0,0.6);border:2px solid rgba(255,255,255,0.3);border-radius:6px;cursor:pointer;color:#fff;text-shadow:1px 1px 0 #000;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);transition:all 0.15s}
+.mac-btn:hover{background:rgba(255,255,255,0.15);border-color:rgba(255,255,255,0.5)}
+.mac-btn:active{transform:scale(0.95)}
+.mac-btn.active{background:rgba(0,180,0,0.3);border-color:#0f0;color:#0f0}
+.break-mode .mac-btn.active{background:rgba(0,120,200,0.3);border-color:#4af;color:#4af}
+
+/* Music Panel */
+.music-panel{margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.music-btn{font-family:'Press Start 2P',monospace;font-size:7px;padding:5px 10px;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.2);border-radius:4px;cursor:pointer;color:rgba(255,255,255,0.7);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);transition:all 0.15s}
+.music-btn:hover{border-color:rgba(255,255,255,0.5);color:#fff}
+.music-btn.selected{background:rgba(255,255,255,0.2);color:#fff;border-color:#fff}
+
+/* Countdown */
+.cd-overlay{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;background:rgba(0,0,0,0.5);opacity:0;pointer-events:none;transition:opacity 0.3s;z-index:20}
+.cd-overlay.active{opacity:1}
+.cd-num{font-size:100px;color:#ff0;text-shadow:4px 4px 0 #000,0 0 30px rgba(255,255,0,0.5)}
+@keyframes cdPop{0%{transform:scale(2);opacity:0}30%{transform:scale(1);opacity:1}100%{transform:scale(0.85);opacity:0.7}}
+
+/* Responsive */
+@media(max-width:740px){
+  .mac-window{width:100vw;border-radius:0}
+  .scene-wrap{height:420px}
+  .timer-display{font-size:36px}
+  .mac-btn{font-size:8px;padding:6px 12px}
+}
+</style>
+</head>
+<body>
+<div class="mac-window">
+  <div class="title-bar">
+    <div class="tb tb-r"></div><div class="tb tb-y"></div><div class="tb tb-g"></div>
+    <div class="stripes"></div>
+    <div class="title-text">🍅 Pomodoro Timer</div>
+    <div class="stripes"></div>
+  </div>
+  <div class="scene-wrap" id="sceneWrap">
+    <!-- Background images -->
+    <div class="scene-bg bg-office" id="bgOffice"></div>
+    <div class="scene-bg bg-playground hidden" id="bgPlayground"></div>
+
+    <!-- UI Overlay -->
+    <div class="ui">
+      <div class="timer-area">
+        <div class="mode-label" id="modeLabel">☕ 집중 시간</div>
+        <div class="timer-box">
+          <div class="timer-display" id="timerDisplay">25:00</div>
+        </div>
+        <div class="cycle-count" id="cycleCount">Pomodoro #1</div>
+      </div>
+      <div class="controls">
+        <button class="mac-btn" id="btnStart">▶ Start</button>
+        <button class="mac-btn" id="btnPause">⏸ Pause</button>
+        <button class="mac-btn" id="btnReset">↺ Reset</button>
+      </div>
+      <div class="music-panel" id="musicPanel"></div>
+    </div>
+
+    <!-- Progress -->
+    <div class="progress-wrap"><div class="progress-fill" id="progressBar"></div></div>
+
+    <!-- Countdown -->
+    <div class="cd-overlay" id="cdOverlay"><div class="cd-num" id="cdNum"></div></div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  AUDIO ENGINE (Rich, distinctive sounds)
+// ============================================================
+class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.nodes = [];
+    this.intervals = [];
+    this.playing = false;
+    this.twInterval = null;
+  }
+
+  init() {
+    if (this.ctx) return;
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.6;
+    this.master.connect(this.ctx.destination);
+  }
+
+  resume() { if(this.ctx?.state==='suspended') this.ctx.resume(); }
+
+  noise(type, seconds=2) {
+    const len = this.ctx.sampleRate * seconds;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+    for(let i=0;i<len;i++) {
+      const w = Math.random()*2-1;
+      if(type==='white') d[i]=w;
+      else if(type==='pink') {
+        b0=0.99886*b0+w*0.0555179; b1=0.99332*b1+w*0.0750759;
+        b2=0.96900*b2+w*0.1538520; b3=0.86650*b3+w*0.3104856;
+        b4=0.55000*b4+w*0.5329522; b5=-0.7616*b5-w*0.0168980;
+        d[i]=(b0+b1+b2+b3+b4+b5+b6+w*0.5362)*0.11; b6=w*0.115926;
+      } else {
+        b0 = (b0 + w*0.02) * 0.998;
+        d[i] = b0 * 3.5;
+      }
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    return src;
+  }
+
+  addNode(n) { this.nodes.push(n); }
+  addInterval(id) { this.intervals.push(id); }
+
+  // ========== RAIN ==========
+  playRain() {
+    const rain = this.noise('white');
+    const bp = this.ctx.createBiquadFilter();
+    bp.type='bandpass'; bp.frequency.value=1200; bp.Q.value=0.4;
+    const g1 = this.ctx.createGain(); g1.gain.value=0.18;
+    rain.connect(bp); bp.connect(g1); g1.connect(this.master);
+    rain.start(); this.addNode(rain);
+
+    const shimmer = this.noise('white');
+    const hp = this.ctx.createBiquadFilter();
+    hp.type='highpass'; hp.frequency.value=6000;
+    const g2 = this.ctx.createGain(); g2.gain.value=0.06;
+    shimmer.connect(hp); hp.connect(g2); g2.connect(this.master);
+    shimmer.start(); this.addNode(shimmer);
+
+    const dropId = setInterval(() => {
+      if(!this.playing) return;
+      const cnt = 1+Math.floor(Math.random()*3);
+      for(let i=0;i<cnt;i++) {
+        setTimeout(() => {
+          const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+          o.frequency.setValueAtTime(1500+Math.random()*5000, this.ctx.currentTime);
+          o.frequency.exponentialRampToValueAtTime(400, this.ctx.currentTime+0.04);
+          o.type='sine';
+          g.gain.setValueAtTime(0.015+Math.random()*0.02, this.ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime+0.06);
+          o.connect(g); g.connect(this.master); o.start(); o.stop(this.ctx.currentTime+0.06);
+        }, i*20);
+      }
+    }, 50);
+    this.addInterval(dropId);
+
+    const thunderId = setInterval(() => {
+      if(!this.playing) return;
+      const n = this.noise('brown');
+      const lp = this.ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=150;
+      const g = this.ctx.createGain();
+      const dur = 2+Math.random()*3;
+      g.gain.setValueAtTime(0,this.ctx.currentTime);
+      g.gain.linearRampToValueAtTime(0.15,this.ctx.currentTime+0.5);
+      g.gain.linearRampToValueAtTime(0,this.ctx.currentTime+dur);
+      n.connect(lp); lp.connect(g); g.connect(this.master);
+      n.start(); n.stop(this.ctx.currentTime+dur);
+    }, 15000+Math.random()*15000);
+    this.addInterval(thunderId);
+  }
+
+  // ========== WATER ==========
+  playWater() {
+    const flow = this.noise('pink');
+    const lp = this.ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=800;
+    const lfo = this.ctx.createOscillator(); const lfoG = this.ctx.createGain();
+    lfo.frequency.value=0.3; lfoG.gain.value=400;
+    lfo.connect(lfoG); lfoG.connect(lp.frequency); lfo.start();
+    const g1 = this.ctx.createGain(); g1.gain.value=0.15;
+    flow.connect(lp); lp.connect(g1); g1.connect(this.master);
+    flow.start(); this.addNode(flow); this.addNode(lfo);
+
+    const sparkle = this.noise('white');
+    const bp = this.ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=4000; bp.Q.value=2;
+    const lfo2 = this.ctx.createOscillator(); const lfo2g = this.ctx.createGain();
+    lfo2.frequency.value=0.15; lfo2g.gain.value=2000;
+    lfo2.connect(lfo2g); lfo2g.connect(bp.frequency); lfo2.start();
+    const g2 = this.ctx.createGain(); g2.gain.value=0.03;
+    sparkle.connect(bp); bp.connect(g2); g2.connect(this.master);
+    sparkle.start(); this.addNode(sparkle); this.addNode(lfo2);
+
+    const bubbleId = setInterval(() => {
+      if(!this.playing) return;
+      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      const freq = 400+Math.random()*800; o.type='sine';
+      o.frequency.setValueAtTime(freq,this.ctx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(freq*2,this.ctx.currentTime+0.08);
+      g.gain.setValueAtTime(0.04,this.ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+0.12);
+      o.connect(g); g.connect(this.master); o.start(); o.stop(this.ctx.currentTime+0.12);
+    }, 200+Math.random()*400);
+    this.addInterval(bubbleId);
+
+    const gurgleId = setInterval(() => {
+      if(!this.playing) return;
+      for(let i=0;i<3;i++) {
+        setTimeout(() => {
+          const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+          o.type='sine';
+          o.frequency.setValueAtTime(150+Math.random()*200,this.ctx.currentTime);
+          o.frequency.exponentialRampToValueAtTime(80,this.ctx.currentTime+0.2);
+          g.gain.setValueAtTime(0.05,this.ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+0.2);
+          o.connect(g); g.connect(this.master); o.start(); o.stop(this.ctx.currentTime+0.2);
+        }, i*60);
+      }
+    }, 2000+Math.random()*3000);
+    this.addInterval(gurgleId);
+  }
+
+  // ========== FOREST ==========
+  playForest() {
+    const wind = this.noise('pink');
+    const bp = this.ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=300; bp.Q.value=0.3;
+    const wLfo = this.ctx.createOscillator(); const wLfoG = this.ctx.createGain();
+    wLfo.frequency.value=0.08; wLfoG.gain.value=200;
+    wLfo.connect(wLfoG); wLfoG.connect(bp.frequency); wLfo.start();
+    const g1 = this.ctx.createGain(); g1.gain.value=0.1;
+    wind.connect(bp); bp.connect(g1); g1.connect(this.master);
+    wind.start(); this.addNode(wind); this.addNode(wLfo);
+
+    const rustleId = setInterval(() => {
+      if(!this.playing) return;
+      const n = this.noise('white');
+      const hp = this.ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=5000;
+      const g = this.ctx.createGain(); const dur = 0.3+Math.random()*0.5;
+      g.gain.setValueAtTime(0,this.ctx.currentTime);
+      g.gain.linearRampToValueAtTime(0.04,this.ctx.currentTime+0.05);
+      g.gain.linearRampToValueAtTime(0,this.ctx.currentTime+dur);
+      n.connect(hp); hp.connect(g); g.connect(this.master); n.start(); n.stop(this.ctx.currentTime+dur);
+    }, 1500+Math.random()*3000);
+    this.addInterval(rustleId);
+
+    const birdId = setInterval(() => {
+      if(!this.playing) return;
+      const base = 2000+Math.random()*2500;
+      const notes = [1,1.2,1.5,1.2,0.8]; const nLen = 0.06+Math.random()*0.04;
+      let t = this.ctx.currentTime;
+      notes.forEach(n => {
+        if(Math.random()>0.3) {
+          const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+          o.type='sine'; o.frequency.setValueAtTime(base*n,t);
+          o.frequency.exponentialRampToValueAtTime(base*n*0.9,t+nLen);
+          g.gain.setValueAtTime(0.04,t); g.gain.exponentialRampToValueAtTime(0.001,t+nLen);
+          o.connect(g); g.connect(this.master); o.start(t); o.stop(t+nLen);
+        }
+        t += nLen + 0.02;
+      });
+    }, 3000+Math.random()*6000);
+    this.addInterval(birdId);
+
+    const cricketId = setInterval(() => {
+      if(!this.playing) return;
+      const chirps = 4+Math.floor(Math.random()*6);
+      for(let i=0;i<chirps;i++) {
+        setTimeout(() => {
+          const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+          o.type='sine'; o.frequency.value=5500+Math.random()*1500;
+          g.gain.setValueAtTime(0.015,this.ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+0.02);
+          o.connect(g); g.connect(this.master); o.start(); o.stop(this.ctx.currentTime+0.02);
+        }, i*25);
+      }
+    }, 800+Math.random()*1200);
+    this.addInterval(cricketId);
+  }
+
+  // ========== FIRE ==========
+  playFire() {
+    const rumble = this.noise('brown');
+    const lp1 = this.ctx.createBiquadFilter(); lp1.type='lowpass'; lp1.frequency.value=200;
+    const g1 = this.ctx.createGain(); g1.gain.value=0.2;
+    rumble.connect(lp1); lp1.connect(g1); g1.connect(this.master);
+    rumble.start(); this.addNode(rumble);
+
+    const body = this.noise('brown');
+    const bp = this.ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=400; bp.Q.value=0.5;
+    const lfo = this.ctx.createOscillator(); const lfoG = this.ctx.createGain();
+    lfo.frequency.value=0.5; lfoG.gain.value=150;
+    lfo.connect(lfoG); lfoG.connect(bp.frequency); lfo.start();
+    const g2 = this.ctx.createGain(); g2.gain.value=0.12;
+    body.connect(bp); bp.connect(g2); g2.connect(this.master);
+    body.start(); this.addNode(body); this.addNode(lfo);
+
+    const crackleId = setInterval(() => {
+      if(!this.playing) return;
+      const cnt = 1+Math.floor(Math.random()*4);
+      for(let i=0;i<cnt;i++) {
+        setTimeout(() => {
+          const bufLen = Math.floor(this.ctx.sampleRate*0.008);
+          const buf = this.ctx.createBuffer(1,bufLen,this.ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          for(let j=0;j<bufLen;j++) d[j]=(Math.random()*2-1)*(1-j/bufLen);
+          const src = this.ctx.createBufferSource(); src.buffer=buf;
+          const hp = this.ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=2000+Math.random()*3000;
+          const g = this.ctx.createGain(); g.gain.value=0.06+Math.random()*0.06;
+          src.connect(hp); hp.connect(g); g.connect(this.master); src.start();
+        }, i*(20+Math.random()*40));
+      }
+    }, 200+Math.random()*600);
+    this.addInterval(crackleId);
+
+    const popId = setInterval(() => {
+      if(!this.playing) return;
+      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      o.type='triangle';
+      o.frequency.setValueAtTime(300+Math.random()*200,this.ctx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(60,this.ctx.currentTime+0.15);
+      g.gain.setValueAtTime(0.12,this.ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+0.15);
+      o.connect(g); g.connect(this.master); o.start(); o.stop(this.ctx.currentTime+0.15);
+    }, 2000+Math.random()*4000);
+    this.addInterval(popId);
+  }
+
+  // ========== PIANO ==========
+  playPiano() {
+    const chords = [[261.63,329.63,392],[220,277.18,329.63],[246.94,311.13,392],[196,246.94,293.66]];
+    let ci=0, ni=0;
+    const play = () => {
+      if(!this.playing) return;
+      const chord = chords[ci%chords.length]; const freq = chord[ni%chord.length];
+      const o1=this.ctx.createOscillator(); o1.type='triangle'; o1.frequency.value=freq;
+      const o2=this.ctx.createOscillator(); o2.type='sine'; o2.frequency.value=freq*2;
+      const o3=this.ctx.createOscillator(); o3.type='sine'; o3.frequency.value=freq*3;
+      const g1=this.ctx.createGain(); g1.gain.setValueAtTime(0.08,this.ctx.currentTime); g1.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+2.5);
+      const g2=this.ctx.createGain(); g2.gain.setValueAtTime(0.03,this.ctx.currentTime); g2.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+1.5);
+      const g3=this.ctx.createGain(); g3.gain.setValueAtTime(0.01,this.ctx.currentTime); g3.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+0.8);
+      o1.connect(g1); o2.connect(g2); o3.connect(g3);
+      g1.connect(this.master); g2.connect(this.master); g3.connect(this.master);
+      o1.start(); o2.start(); o3.start();
+      o1.stop(this.ctx.currentTime+2.5); o2.stop(this.ctx.currentTime+1.5); o3.stop(this.ctx.currentTime+0.8);
+      ni++; if(ni>=6){ni=0;ci++;}
+    };
+    play(); const id=setInterval(play,600); this.addInterval(id);
+  }
+
+  // ========== STRINGS ==========
+  playStrings() {
+    const chords = [[261.63,329.63,392,523.25],[220,261.63,329.63,440],[246.94,311.13,392,493.88],[196,246.94,293.66,392]];
+    let ci=0;
+    const play = () => {
+      if(!this.playing) return;
+      chords[ci%chords.length].forEach(freq => {
+        for(let det of [-2,0,2]) {
+          const o=this.ctx.createOscillator(); o.type='sine'; o.frequency.value=freq+det;
+          const vib=this.ctx.createOscillator(); const vibG=this.ctx.createGain();
+          vib.frequency.value=4+Math.random()*2; vibG.gain.value=2;
+          vib.connect(vibG); vibG.connect(o.frequency); vib.start(this.ctx.currentTime);
+          const g=this.ctx.createGain();
+          g.gain.setValueAtTime(0,this.ctx.currentTime);
+          g.gain.linearRampToValueAtTime(0.025,this.ctx.currentTime+0.8);
+          g.gain.linearRampToValueAtTime(0.02,this.ctx.currentTime+3);
+          g.gain.linearRampToValueAtTime(0,this.ctx.currentTime+4);
+          o.connect(g); g.connect(this.master);
+          o.start(); o.stop(this.ctx.currentTime+4); vib.stop(this.ctx.currentTime+4);
+        }
+      });
+      ci++;
+    };
+    play(); const id=setInterval(play,4000); this.addInterval(id);
+  }
+
+  // ========== MUSIC BOX ==========
+  playMusicBox() {
+    const melody = [659.25,622.25,659.25,622.25,659.25,493.88,587.33,523.25,440,0,261.63,329.63,440,493.88,0,329.63,415.30,493.88,523.25,0,329.63,659.25,622.25,659.25,622.25,659.25,493.88,587.33,523.25,440,0,0];
+    let idx=0;
+    const play = () => {
+      if(!this.playing) return;
+      const freq = melody[idx%melody.length];
+      if(freq>0) {
+        const o=this.ctx.createOscillator(); o.type='sine'; o.frequency.value=freq;
+        const o2=this.ctx.createOscillator(); o2.type='sine'; o2.frequency.value=freq*3;
+        const o3=this.ctx.createOscillator(); o3.type='sine'; o3.frequency.value=freq*5;
+        const g=this.ctx.createGain(); g.gain.setValueAtTime(0.08,this.ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+1.2);
+        const g2=this.ctx.createGain(); g2.gain.setValueAtTime(0.025,this.ctx.currentTime); g2.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+0.5);
+        const g3=this.ctx.createGain(); g3.gain.setValueAtTime(0.008,this.ctx.currentTime); g3.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+0.3);
+        o.connect(g); o2.connect(g2); o3.connect(g3);
+        g.connect(this.master); g2.connect(this.master); g3.connect(this.master);
+        o.start(); o2.start(); o3.start();
+        o.stop(this.ctx.currentTime+1.2); o2.stop(this.ctx.currentTime+0.5); o3.stop(this.ctx.currentTime+0.3);
+      }
+      idx++;
+    };
+    play(); const id=setInterval(play,350); this.addInterval(id);
+  }
+
+  // ========== TYPEWRITER ==========
+  startTypewriter() {
+    const burst = () => {
+      if(!this.playing) return;
+      const keys = 4+Math.floor(Math.random()*12);
+      for(let i=0;i<keys;i++) {
+        setTimeout(() => {
+          if(!this.playing) return;
+          const bufLen=Math.floor(this.ctx.sampleRate*0.005);
+          const buf=this.ctx.createBuffer(1,bufLen,this.ctx.sampleRate);
+          const d=buf.getChannelData(0);
+          for(let j=0;j<bufLen;j++) d[j]=(Math.random()*2-1)*(1-j/bufLen)*0.6;
+          const src=this.ctx.createBufferSource(); src.buffer=buf;
+          const bp=this.ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=3000+Math.random()*2000; bp.Q.value=2;
+          const g=this.ctx.createGain(); g.gain.value=0.06;
+          src.connect(bp); bp.connect(g); g.connect(this.master); src.start();
+        }, i*(30+Math.random()*70));
+      }
+      if(Math.random()<0.25) {
+        setTimeout(() => {
+          if(!this.playing) return;
+          const o=this.ctx.createOscillator(); const g=this.ctx.createGain();
+          o.type='sine'; o.frequency.value=2400;
+          g.gain.setValueAtTime(0.05,this.ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+0.2);
+          o.connect(g); g.connect(this.master); o.start(); o.stop(this.ctx.currentTime+0.2);
+        }, keys*60+200);
+      }
+    };
+    burst();
+    const sched = () => { this.twInterval=setTimeout(()=>{if(!this.playing)return;burst();sched();},1500+Math.random()*5000); };
+    sched();
+  }
+  stopTypewriter() { if(this.twInterval){clearTimeout(this.twInterval);this.twInterval=null;} }
+
+  // ========== BEEP ==========
+  playBeep(n) {
+    this.init(); this.resume();
+    const freqs={5:440,4:554,3:659,2:784,1:988};
+    const f=freqs[n]||440; const dur=n===1?0.5:0.12;
+    const o=this.ctx.createOscillator(); const o2=this.ctx.createOscillator();
+    const g=this.ctx.createGain();
+    o.type='square'; o.frequency.value=f; o2.type='sine'; o2.frequency.value=f*2;
+    if(n===1){o.frequency.exponentialRampToValueAtTime(f*2,this.ctx.currentTime+0.3);g.gain.setValueAtTime(0.2,this.ctx.currentTime);}
+    else{g.gain.setValueAtTime(0.15,this.ctx.currentTime);}
+    g.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+dur);
+    o.connect(g); o2.connect(g); g.connect(this.master);
+    o.start(); o2.start(); o.stop(this.ctx.currentTime+dur); o2.stop(this.ctx.currentTime+dur);
+  }
+
+  // ========== SCHOOL BELL ==========
+  playSchoolBell() {
+    this.init(); this.resume();
+    const melody=[{f:659.25,d:0.4},{f:587.33,d:0.4},{f:523.25,d:0.4},{f:587.33,d:0.4},{f:659.25,d:0.4},{f:659.25,d:0.4},{f:659.25,d:0.8},{f:587.33,d:0.4},{f:587.33,d:0.4},{f:587.33,d:0.8},{f:659.25,d:0.4},{f:783.99,d:0.4},{f:783.99,d:0.8}];
+    let t=this.ctx.currentTime+0.1;
+    melody.forEach(note=>{
+      const o=this.ctx.createOscillator(); const g=this.ctx.createGain();
+      o.type='sine'; o.frequency.value=note.f;
+      const o2=this.ctx.createOscillator(); o2.type='sine'; o2.frequency.value=note.f*2.5;
+      const g2=this.ctx.createGain(); g2.gain.setValueAtTime(0.03,t); g2.gain.exponentialRampToValueAtTime(0.001,t+note.d*0.7);
+      const vib=this.ctx.createOscillator(); const vibG=this.ctx.createGain();
+      vib.frequency.value=5; vibG.gain.value=3;
+      vib.connect(vibG); vibG.connect(o.frequency); vib.start(t); vib.stop(t+note.d);
+      g.gain.setValueAtTime(0.15,t); g.gain.exponentialRampToValueAtTime(0.01,t+note.d*0.9);
+      o.connect(g); o2.connect(g2); g.connect(this.master); g2.connect(this.master);
+      o.start(t); o2.start(t); o.stop(t+note.d); o2.stop(t+note.d);
+      t+=note.d;
+    });
+  }
+
+  // ========== CONTROL ==========
+  playBg(name,mode) {
+    this.stopBg(); this.playing=true;
+    if(mode==='focus') {
+      ({rain:()=>this.playRain(),water:()=>this.playWater(),forest:()=>this.playForest(),fire:()=>this.playFire()})[name]();
+      this.startTypewriter();
+    } else {
+      ({piano:()=>this.playPiano(),strings:()=>this.playStrings(),musicbox:()=>this.playMusicBox()})[name]();
+    }
+  }
+  stopBg() {
+    this.playing=false; this.stopTypewriter();
+    this.intervals.forEach(id=>{clearInterval(id);clearTimeout(id);}); this.intervals=[];
+    this.nodes.forEach(n=>{try{n.stop();}catch(e){}try{n.disconnect();}catch(e){}}); this.nodes=[];
+  }
+  fadeOut(dur=0.8) {
+    if(this.master){
+      this.master.gain.linearRampToValueAtTime(0,this.ctx.currentTime+dur);
+      setTimeout(()=>{this.stopBg();this.master.gain.value=0.6;},dur*1000);
+    }
+  }
+}
+
+// ============================================================
+//  TIMER
+// ============================================================
+const audio = new AudioEngine();
+const FOCUS=25*60, BREAK=5*60;
+let st={mode:'focus',total:FOCUS,secs:FOCUS,running:false,cycle:1,fSound:'rain',bSound:'piano',counting:false,lastTick:null};
+
+const $=id=>document.getElementById(id);
+const timerDisp=$('timerDisplay'),modeLabel=$('modeLabel'),cycleCount=$('cycleCount'),
+      progressBar=$('progressBar'),btnStart=$('btnStart'),btnPause=$('btnPause'),
+      btnReset=$('btnReset'),musicPanel=$('musicPanel'),cdOverlay=$('cdOverlay'),
+      cdNum=$('cdNum'),sceneWrap=$('sceneWrap'),bgOffice=$('bgOffice'),bgPlayground=$('bgPlayground');
+
+const fmt=s=>`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+
+function updDisplay() {
+  timerDisp.textContent=fmt(st.secs);
+  progressBar.style.width=((st.total-st.secs)/st.total*100)+'%';
+  modeLabel.textContent=st.mode==='focus'?'☕ 집중 시간':'⚽ 쉬는 시간';
+  cycleCount.textContent=`Pomodoro #${st.cycle}`;
+}
+
+function updScene() {
+  if(st.mode==='focus') {
+    sceneWrap.classList.remove('break-mode');
+    bgOffice.classList.remove('hidden');
+    bgPlayground.classList.add('hidden');
+  } else {
+    sceneWrap.classList.add('break-mode');
+    bgOffice.classList.add('hidden');
+    bgPlayground.classList.remove('hidden');
+  }
+  updMusicBtns(st.mode);
+}
+
+function updMusicBtns(mode) {
+  const items=mode==='focus'
+    ?[{n:'rain',l:'🌧 Rain'},{n:'water',l:'💧 Water'},{n:'forest',l:'🌲 Forest'},{n:'fire',l:'🔥 Fire'}]
+    :[{n:'piano',l:'🎹 Piano'},{n:'strings',l:'🎻 Strings'},{n:'musicbox',l:'🎵 Music Box'}];
+  const cur=mode==='focus'?st.fSound:st.bSound;
+  musicPanel.innerHTML='';
+  items.forEach(s=>{
+    const b=document.createElement('button');
+    b.className='music-btn'+(s.n===cur?' selected':'');
+    b.textContent=s.l;
+    b.onclick=()=>{audio.init();audio.resume();if(mode==='focus')st.fSound=s.n;else st.bSound=s.n;updMusicBtns(mode);if(st.running)audio.playBg(s.n,mode);};
+    musicPanel.appendChild(b);
+  });
+}
+
+async function countdown() {
+  st.counting=true; cdOverlay.classList.add('active');
+  for(let i=5;i>=1;i--) {
+    cdNum.textContent=i; cdNum.style.animation='none';
+    void cdNum.offsetHeight; cdNum.style.animation='cdPop 1s ease-out';
+    audio.playBeep(i); await new Promise(r=>setTimeout(r,1000));
+  }
+  cdOverlay.classList.remove('active');
+  audio.playSchoolBell();
+  await new Promise(r=>setTimeout(r,1000));
+  if(st.mode==='focus'){st.mode='break';st.total=BREAK;st.secs=BREAK;}
+  else{st.mode='focus';st.cycle++;st.total=FOCUS;st.secs=FOCUS;}
+  updScene();updDisplay();
+  if(st.running){audio.playBg(st.mode==='focus'?st.fSound:st.bSound,st.mode);}
+  st.counting=false;
+}
+
+let tickId=null;
+function tick() {
+  if(!st.running||st.counting) return;
+  const now=Date.now();
+  if(st.lastTick) {
+    const el=Math.floor((now-st.lastTick)/1000);
+    if(el>=1) {
+      st.secs=Math.max(0,st.secs-el); st.lastTick=now; updDisplay();
+      if(st.secs<=5&&st.secs>0&&!st.counting){audio.fadeOut(0.5);countdown();return;}
+      if(st.secs<=0&&!st.counting){audio.fadeOut(0.5);countdown();return;}
+    }
+  } else {st.lastTick=now;}
+  tickId=requestAnimationFrame(tick);
+}
+
+btnStart.onclick=()=>{audio.init();audio.resume();if(!st.running){st.running=true;st.lastTick=Date.now();btnStart.classList.add('active');audio.playBg(st.mode==='focus'?st.fSound:st.bSound,st.mode);tick();}};
+btnPause.onclick=()=>{if(st.running){st.running=false;st.lastTick=null;btnStart.classList.remove('active');audio.stopBg();if(tickId)cancelAnimationFrame(tickId);}};
+btnReset.onclick=()=>{st.running=false;st.lastTick=null;st.counting=false;btnStart.classList.remove('active');audio.stopBg();cdOverlay.classList.remove('active');if(tickId)cancelAnimationFrame(tickId);st.secs=st.mode==='focus'?FOCUS:BREAK;st.total=st.secs;updDisplay();};
+
+updDisplay(); updScene();
+</script>
+</body>
+</html>
